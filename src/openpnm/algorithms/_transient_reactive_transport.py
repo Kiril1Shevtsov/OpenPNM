@@ -91,7 +91,7 @@ class TransientReactiveTransport(ReactiveTransport):
         self['pore.ic'] = x0 = np.ones(self.Np, dtype=float) * x0
         self._merge_inital_and_boundary_values()
         # Build RHS (dx/dt = RHS), then integrate the system of ODEs
-        rhs = self._build_rhs()
+        rhs = self._build_run_rhs(integrator)
         # Integrate RHS using the given solver
         soln = integrator.solve(rhs, x0, tspan, saveat)
         # Return solution as dictionary
@@ -100,6 +100,9 @@ class TransientReactiveTransport(ReactiveTransport):
 
     def _run_special(self, x0):
         pass
+
+    def _build_run_rhs(self, integrator):
+        return self._build_rhs()
 
     def _build_rhs(self):
         """
