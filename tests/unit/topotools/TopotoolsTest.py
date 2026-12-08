@@ -327,6 +327,26 @@ class TopotoolsTest:
         assert op.topotools.is_fully_connected(pn, pores_BC=[0]) is False
         assert op.topotools.is_fully_connected(pn, pores_BC=[]) is False
 
+    def test_boundary_connectivity_uses_one_component_search(self, monkeypatch):
+        pn = op.network.Network(
+            coords=np.column_stack([np.arange(6), np.zeros((6, 2))]),
+            conns=[[0, 1], [1, 2], [3, 4], [4, 5]],
+        )
+        from scipy.sparse import csgraph
+        component_search = csgraph.connected_components
+        formats = []
+
+        def record_search(graph, *args, **kwargs):
+            formats.append(graph.format)
+            return component_search(graph, *args, **kwargs)
+
+        monkeypatch.setattr(csgraph, 'connected_components', record_search)
+        assert op.topotools.is_fully_connected(pn, pores_BC=[0, 4])
+        assert formats == ['csr']
+        assert op.topotools.is_fully_connected(pn, pores_BC=pn.Ps % 5 == 0)
+        assert not op.topotools.is_fully_connected(pn, pores_BC=[0, 1, 1])
+        assert pn.get_adjacency_matrix(fmt='csr').shape == (6, 6)
+
     def test_is_fully_connected_with_alg(self):
         pn = op.network.Cubic(shape=[4, 4, 1])
         Ts = pn.find_neighbor_throats(5)

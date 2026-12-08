@@ -1010,18 +1010,19 @@ def is_fully_connected(network, pores_BC=None):
         are connected to the given boundary condition pores.
 
     """
-    am = network.get_adjacency_matrix(fmt='lil').copy()
-    temp = csgraph.connected_components(am, directed=False)[1]
-    is_connected = np.unique(temp).size == 1
-    # Ensure all clusters are part of pores, if given
-    if not is_connected and pores_BC is not None:
-        am.resize(network.Np + 1, network.Np + 1)
-        pores_BC = network._parse_indices(pores_BC)
-        am.rows[-1] = pores_BC.tolist()
-        am.data[-1] = np.arange(network.Nt, network.Nt + len(pores_BC)).tolist()
-        temp = csgraph.connected_components(am, directed=False)[1]
-        is_connected = np.unique(temp).size == 1
-    return is_connected
+    am = network.get_adjacency_matrix(fmt='csr')
+    n_components, components = csgraph.connected_components(am, directed=False)
+    if n_components == 1:
+        return True
+    if pores_BC is None:
+        return False
+
+    # A virtual node connected to the BC pores would merge exactly the
+    # components that contain one of those pores. Check coverage directly.
+    pores_BC = network._parse_indices(pores_BC)
+    covered = np.zeros(n_components, dtype=bool)
+    covered[components[pores_BC]] = True
+    return bool(covered.all())
 
 
 def get_domain_area(network, inlets=None, outlets=None):
