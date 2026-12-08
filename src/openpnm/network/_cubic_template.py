@@ -2,7 +2,8 @@ import numpy as np
 from openpnm.network import Network
 from openpnm._skgraph.generators import cubic_template
 from openpnm._skgraph.queries import find_coordination
-from openpnm._skgraph.tools import dimensionality, find_surface_nodes
+from openpnm._skgraph.tools import dimensionality
+from openpnm._skgraph.tools._funcs import _find_surface_nodes
 
 
 __all__ = ['CubicTemplate']
@@ -47,9 +48,17 @@ class CubicTemplate(Network):
         self.update(net)
         if not label_surface_pores:
             return
-        self['pore.surface'] = find_surface_nodes(self)
-        ndims = dimensionality(self).sum()
-        max_neighbors = 6 if ndims == 3 else 4
-        num_neighbors = find_coordination(self, nodes=self.Ps)
+        dims = dimensionality(self)
+        max_neighbors = 6 if dims.sum() == 3 else 4
+        num_neighbors = find_coordination(self)
+        interior = cell_diagonal = None
+        # A zero spacing can collapse an entire template axis without
+        # removing its edges. Only regular axial grids can be pruned.
+        lattice_span = np.ptp(self["pore.template_coords"], axis=0)
+        if dims.sum() >= 2 and np.array_equal(dims, lattice_span > 0):
+            span = np.ptp(self["pore.coords"], axis=0)
+            cell_diagonal = np.hypot.reduce(span[dims] / lattice_span[dims])
+            interior = num_neighbors == max_neighbors
+        self['pore.surface'] = _find_surface_nodes(self, interior, cell_diagonal)
         mask_internal_surface = (num_neighbors < max_neighbors) & ~self["pore.surface"]
         self.set_label("pore.internal_surface", pores=mask_internal_surface)

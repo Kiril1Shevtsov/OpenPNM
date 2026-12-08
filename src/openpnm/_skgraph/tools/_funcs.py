@@ -325,32 +325,46 @@ def find_surface_nodes(network):
     node.
 
     """
+    return _find_surface_nodes(network)
+
+
+def _find_surface_nodes(network, interior=None, cell_diagonal=None):
     node_prefix = get_node_prefix(network)
-    coords = np.copy(network[node_prefix + ".coords"])
-    shift = np.mean(coords, axis=0)
-    coords = coords - shift
-    tmp = cart2sph(*coords.T)
+    coords = network[node_prefix + ".coords"]
+    coords = coords - np.mean(coords, axis=0)
     hits = np.zeros(coords.shape[0], dtype=bool)
-    r = 2 * tmp[0].max()
     dims = dimensionality(network)
-    if sum(dims) == 1:
+    ndims = dims.sum()
+    if ndims == 1:
         hi = np.where(coords[:, dims] == coords[:, dims].max())[0]
         lo = np.where(coords[:, dims] == coords[:, dims].min())[0]
         hits[hi] = True
         hits[lo] = True
         return hits
-    if sum(dims) == 2:
-        markers = generate_points_on_circle(n=max(10, int(coords.shape[0] / 10)), r=r)
-        pts = np.vstack((coords[:, dims], markers))
+
+    r = 2 * cart2sph(*coords.T)[0].max()
+    nmarkers = max(10, coords.shape[0] // 10)
+    if ndims == 2:
+        markers = generate_points_on_circle(n=nmarkers, r=r)
     else:
-        markers = generate_points_on_sphere(n=max(10, int(coords.shape[0] / 10)), r=r)
-        pts = np.vstack((coords, markers))
+        markers = generate_points_on_sphere(n=nmarkers, r=r)
+
+    candidates = None
+    if interior is not None and r > 4 * cell_diagonal:
+        # The axial neighbors bound an interior pore's Voronoi cell by its
+        # lattice cell. Every point of that cell is closer to the pore than
+        # to any marker. Its half-space cannot bound a marker's Voronoi cell.
+        candidates = np.flatnonzero(~interior)
+        coords = coords[candidates]
+    if ndims == 2:
+        coords = coords[:, dims]
+    pts = np.vstack((coords, markers))
     tri = Delaunay(pts, incremental=False)
-    (indices, indptr) = tri.vertex_neighbor_vertices
-    for k in range(coords.shape[0], tri.npoints):
-        neighbors = indptr[indices[k] : indices[k + 1]]
-        inds = np.where(neighbors < coords.shape[0])
-        hits[neighbors[inds]] = True
+    offsets, indices = tri.vertex_neighbor_vertices
+    n = coords.shape[0]
+    neighbors = indices[offsets[n]:]
+    pores = neighbors[neighbors < n]
+    hits[pores if candidates is None else candidates[pores]] = True
     return hits
 
 

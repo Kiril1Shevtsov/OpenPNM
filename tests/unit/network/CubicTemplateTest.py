@@ -1,5 +1,6 @@
 import numpy as np
 import openpnm as op
+import pytest
 from skimage.morphology import ball, disk
 
 
@@ -37,6 +38,44 @@ class CubicTemplateTest:
         Ps_int_surf_desired = np.array([6, 7, 10])
         Ps_int_surf = net.pores("internal_surface")
         np.testing.assert_allclose(Ps_int_surf, Ps_int_surf_desired)
+
+
+@pytest.mark.parametrize("template, spacing", [
+    (np.ones((12, 15), dtype=bool), [1.0, 2.0]),
+    (ball(8), 0.4),
+    (np.pad(np.ones((4, 4, 4), dtype=bool), 3) == 0, [0.7, 1.4, 2.3]),
+    (np.ones((9, 10, 11), dtype=bool), [1.0, 1.0, 0.0]),
+])
+def test_surface_labels_match_full_tessellation(template, spacing):
+    network = op.network.CubicTemplate(template, spacing=spacing, label_surface_pores=True)
+    reference = op._skgraph.tools.find_surface_nodes(network)
+    np.testing.assert_array_equal(network["pore.surface"], reference)
+    dims = op._skgraph.tools.dimensionality(network).sum()
+    max_neighbors = 6 if dims == 3 else 4
+    degree = op._skgraph.queries.find_coordination(network)
+    np.testing.assert_array_equal(network["pore.internal_surface"],
+                                  (degree < max_neighbors) & ~reference)
+
+
+def test_surface_labels_tessellate_only_boundary_pores(monkeypatch):
+    from openpnm._skgraph.tools import _funcs
+
+    n = 12
+    template = np.ones((n, n, n), dtype=bool)
+    delaunay = _funcs.Delaunay
+    counts = []
+
+    def record_count(points, **kwargs):
+        counts.append(len(points))
+        return delaunay(points, **kwargs)
+
+    monkeypatch.setattr(_funcs, "Delaunay", record_count)
+    network = op.network.CubicTemplate(template, label_surface_pores=True)
+    shape = (n, n, n)
+    expected = np.ones(shape, dtype=bool)
+    expected[1:-1, 1:-1, 1:-1] = False
+    np.testing.assert_array_equal(network["pore.surface"], expected.ravel())
+    assert counts == [n ** 3 - (n - 2) ** 3 + n ** 3 // 10]
 
 
 if __name__ == '__main__':
