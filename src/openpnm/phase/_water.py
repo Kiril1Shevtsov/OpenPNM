@@ -20,6 +20,13 @@ class Water(Phase):
     ----------
     %(Phase.parameters)s
 
+    Notes
+    -----
+    ``pore.vapor_pressure`` uses :func:`openpnm.models.phase.vapor_pressure.water_iapws`.
+    This is the saturation pressure of pure water; it returns NaN outside
+    273.15 to 647.096 K (inclusive). Other properties use their existing
+    correlations and may have different validity ranges.
+
     """
 
     def __init__(self, **kwargs):

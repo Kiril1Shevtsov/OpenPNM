@@ -19,7 +19,7 @@ water = {
         'model': mods.phase.thermal_conductivity.water_correlation,
     },
     'pore.vapor_pressure': {
-        'model': mods.phase.vapor_pressure.liquid_pure_antoine,
+        'model': mods.phase.vapor_pressure.water_iapws,
     },
     'pore.viscosity': {
         'model': mods.phase.viscosity.water_correlation,

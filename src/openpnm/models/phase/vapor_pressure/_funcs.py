@@ -4,6 +4,7 @@ from openpnm.models.phase import _phasedocs
 
 __all__ = [
     "water_correlation",
+    "water_iapws",
     "liquid_pure_antoine",
     "liquid_pure_lk",
 ]
@@ -54,6 +55,48 @@ def water_correlation(phase, T='pore.temperature', salinity='pore.salinity'):
     Pv_sw = Pv_w/(1+0.57357*(S/(1000-S)))
     value = Pv_sw
     return value
+
+
+@_phasedocs
+def water_iapws(phase, T='pore.temperature'):
+    r"""
+    Calculate the vapor-liquid saturation pressure of pure water using
+    IAPWS-IF97 Region 4 [1].
+
+    Parameters
+    ----------
+    %(phase)s
+    %(T)s
+
+    Returns
+    -------
+    pressure : ndarray
+        Saturation pressure in Pa at each pore. Temperatures outside
+        273.15 to 647.096 K (inclusive) return NaN.
+
+    Notes
+    -----
+    The lower limit follows the permitted extrapolation from the 273.16 K
+    triple point. For saline water use :func:`water_correlation` instead.
+
+    References
+    ----------
+    [1] IAPWS R7-97(2012), Section 8.1, Eq. (30) and Table 34.
+
+    """
+    temperature = np.asarray(phase[T] if isinstance(T, str) else T, dtype=float)
+    valid = (temperature >= 273.15) & (temperature <= 647.096)
+    Tv = temperature[valid]
+    # Reduced saturation temperature and coefficients of the quadratic in
+    # beta = (p / 1 MPa)**(1/4), as given in Eq. (29).
+    theta = Tv - 0.23855557567849 / (Tv - 650.17534844798)
+    A = (theta + 1167.0521452767) * theta - 724213.16703206
+    B = (-17.073846940092 * theta + 12020.824702470) * theta - 3232555.0322333
+    C = (14.915108613530 * theta - 4823.2657361591) * theta + 405113.40542057
+    beta = 2 * C / (np.sqrt(B * B - 4 * A * C) - B)
+    pressure = np.full(temperature.shape, np.nan)
+    pressure[valid] = 1e6 * beta**4
+    return pressure
 
 
 @_phasedocs

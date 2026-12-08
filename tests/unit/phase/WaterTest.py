@@ -1,3 +1,4 @@
+import numpy as np
 import numpy.testing as nptest
 
 import openpnm as op
@@ -39,8 +40,8 @@ class WaterTest:
                 },
             'pore.vapor_pressure':
                 {
-                    T1: 3150.408314323942,
-                    T2: 19812.906299267815,
+                    T1: 3141.5138106412774,
+                    T2: 19807.73931315231,
                 },
         }
         for prop in vals.keys():
@@ -53,6 +54,45 @@ class WaterTest:
             self.phase.regenerate_models()
             val = self.phase[prop][0]
             nptest.assert_allclose(val, vals[prop][T2], rtol=1e-10)
+
+    def test_vapor_pressure_matches_iapws_verification_table(self):
+        # IAPWS R7-97(2012), Table 35. Values are converted from MPa to Pa.
+        network = op.network.Cubic(shape=[3, 1, 1])
+        phase = op.phase.Water(network=network)
+        phase['pore.temperature'] = [300, 500, 600]
+        phase.regenerate_models(propnames=['pore.vapor_pressure'])
+        nptest.assert_allclose(
+            phase['pore.vapor_pressure'],
+            [3536.58941, 2638897.76, 12344314.6],
+            rtol=3e-9,
+        )
+
+    def test_vapor_pressure_saturation_limits(self):
+        temperatures = [
+            np.nextafter(273.15, -np.inf), 273.15, 273.16, 647.096,
+            np.nextafter(647.096, np.inf), 650.17534844798, np.nan, np.inf,
+        ]
+        network = op.network.Cubic(shape=[len(temperatures), 1, 1])
+        phase = op.phase.Water(network=network)
+        phase['pore.temperature'] = temperatures
+        with np.errstate(divide='raise', invalid='raise'):
+            phase.regenerate_models(propnames=['pore.vapor_pressure'])
+        pressure = phase['pore.vapor_pressure']
+        # Section 8.2 lower endpoint, Eq. (9) triple point, Eq. (3) critical point.
+        nptest.assert_allclose(pressure[1:4], [611.213, 611.657, 22064000.0], rtol=6e-7)
+        nptest.assert_array_equal(
+            np.isnan(pressure), [True, False, False, False, True, True, True, True],
+        )
+
+    def test_water_iapws_temperature_argument(self):
+        network = op.network.Cubic(shape=[2, 1, 1])
+        phase = op.phase.Water(network=network)
+        phase['pore.custom_temperature'] = [300, 500]
+        f = op.models.phase.vapor_pressure.water_iapws
+        expected = [3536.58941, 2638897.76]
+        nptest.assert_allclose(f(phase, T='pore.custom_temperature'), expected, rtol=3e-9)
+        nptest.assert_allclose(f(phase, T=np.array([300, 500])), expected, rtol=3e-9)
+        nptest.assert_allclose(f(phase, T=300), expected[0], rtol=3e-9)
 
 
 if __name__ == '__main__':
